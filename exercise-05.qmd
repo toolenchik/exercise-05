@@ -1,0 +1,261 @@
+---
+title: "exercise-05"
+author: "Sai Tokmurzina"
+format: html
+editor: visual
+---
+
+## Challenge 1
+
+## Step 1
+
+Here I load my csv file from github. I use {tidyverse} read_csv() function. I make sure that headers are recognized (col_names = TRUE)
+
+```{r}
+library(mosaic)
+f <- "https://raw.githubusercontent.com/difiore/ada-datasets/main/IMDB-movies.csv"
+library(tidyverse)
+d <- read_csv(f, col_names = TRUE)
+names(d)
+```
+
+## Step 2
+
+```{r}
+d <- d|>
+  filter(startYear >= 1920 & startYear <= 1979,
+         runtimeMinutes >= 60 & runtimeMinutes <= 180) |>
+  mutate(decade = case_when(startYear >= 1920 & startYear <= 1929 ~ "20s",
+                            startYear >= 1930 & startYear <= 1939 ~ "30s",
+                            startYear >= 1940 & startYear <= 1949 ~ "40s",
+                            startYear >= 1950 & startYear <= 1959 ~ "50s",
+                            startYear >= 1960 & startYear <= 1969 ~ "60s",
+                            startYear >= 1970 & startYear <= 1979 ~ "70s",
+                            TRUE ~ NA
+                            )
+         )
+```
+
+## Step 3
+
+```{r}
+p <- ggplot(d, aes(x = runtimeMinutes)) +
+     geom_histogram() +
+     facet_wrap(~ decade)
+p
+```
+
+## Step 4
+
+```{r}
+results <- d|>
+  group_by(decade) |>
+  summarise(pop_mean = mean(runtimeMinutes),
+            pop_sd = sd(runtimeMinutes)
+              )
+results
+```
+
+## Step 5-6
+
+```{r}
+d <- d |> 
+  group_by(decade) |> 
+  slice_sample(n = 100, replace = FALSE) |>
+  summarise(sample_mean = mean(runtimeMinutes),
+            sample_sd = sd(runtimeMinutes),
+            se = sample_sd/sqrt(100)
+            )
+d
+```
+
+## Step 7
+
+```{r}
+difference <- d |>
+  left_join(results, by = "decade") |>
+  mutate(expected_se = pop_sd/sqrt(100),
+         m_difference = pop_mean - sample_mean)
+d
+```
+
+```{r}
+library(mosaic)
+reps <- 1000
+d <- d |>
+  group_by(decade)
+d <- mosaic::do(reps) * mean(sample(n = 100, replace = FALSE))
+```
+
+# CHALLENGE 2
+
+## Step 1
+
+```{r}
+f2 <- "https://raw.githubusercontent.com/difiore/ada-datasets/main/zombies.csv"
+z <- read_csv(f2, col_names = TRUE)
+z
+```
+
+## Step 2
+
+### Custom function
+
+```{r}
+pop_sd <- function(x, na.rm = TRUE) {
+  mu <- mean(x)
+  sqrt(mean((x - mu)^2))
+}
+
+```
+
+```{r}
+pop_summary_z <- z|>
+  summarise(height_pop_mean = mean(height),
+            height_pop_sd = pop_sd(height),
+            
+            weight_pop_mean = mean(weight),
+            weight_pop_sd = pop_sd(weight),
+            
+            age_pop_mean = mean(age),
+            age_pop_sd = pop_sd(age),
+            
+            zKilled_pop_mean = mean(zombies_killed),
+            zKilled_pop_sd = pop_sd(zombies_killed),
+            
+            y_of_edu_pop_mean = mean(years_of_education),
+            y_of_edu_pop_sd = pop_sd(years_of_education))
+
+str(pop_summary_z)
+z
+```
+
+## Step 3
+
+```{r}
+p <- z |>
+  pivot_longer(c(height, weight, age, zombies_killed, years_of_education),
+               names_to = "variable", values_to = "value") |>
+  ggplot(aes(gender, value)) +
+  geom_boxplot() +
+  facet_wrap(~ variable, scales = "free_y")
+p
+```
+
+## Step 4
+
+```{r}
+p_height <- ggplot(z, aes(x = age, y = height, color = gender)) +
+  geom_point()
+p_height
+
+p_weight <- ggplot(z, aes(x = age, y = weight, color = gender)) +
+  geom_point()
+p_weight
+```
+
+## Step 5
+
+```{r}
+
+p <- z |>
+  pivot_longer(c(height, weight, age, zombies_killed, years_of_education),
+               names_to = "variable", values_to = "value") |>
+  ggplot(aes(x = value)) +
+  geom_histogram() +
+  facet_wrap(~ variable, scales = "free")
+p
+```
+
+## Step 6
+
+```{r}
+sample_size <- 50
+sample_1 <- z|>
+  slice_sample(n = sample_size, replace = FALSE) 
+
+###########
+summary_sample_1 <- sample_1 |>
+  pivot_longer(c(height, weight, age, zombies_killed, years_of_education),
+               names_to = "variable", values_to = "value") |>
+  group_by(variable) |>
+  summarise(sample_mean = mean(value),
+            sample_sd = sd(value),
+            estimate_sample_se = sample_sd/sqrt(sample_size)) |>
+  mutate(lower_ci = sample_mean + qt(0.025, df = sample_size - 1) * estimate_sample_se,
+         upper_ci = sample_mean + qt(0.975, df = sample_size - 1) * estimate_sample_se
+  )
+```
+
+## Step 7
+
+```{r}
+reps <- 200
+samples_200 <- mosaic::do(reps) * slice_sample(z, n = sample_size, replace = FALSE)
+
+##########
+summary_samples_200 <- samples_200 |>
+  pivot_longer(c(height, weight, age, zombies_killed, years_of_education),
+               names_to = "variable", values_to = "value") |>
+  group_by(variable) |>
+  summarise(sample_mean = mean(value),
+            sample_sd = sd(value),
+            estimate_sample_se = sample_sd/sqrt(sample_size)) |>
+  mutate(lower_ci = sample_mean + qt(0.025, df = sample_size - 1) * estimate_sample_se,
+         upper_ci = sample_mean + qt(0.975, df = sample_size - 1) * estimate_sample_se
+  )
+
+summary_samples_200
+```
+
+## Step 8
+
+```{r}
+p <- samples_200 |>
+  pivot_longer(c(height, weight, age, zombies_killed, years_of_education),
+               names_to = "variable", values_to = "value") |>
+  group_by(variable) |>
+ggplot(aes(x = value)) +
+  geom_histogram() +
+  facet_wrap(~ variable, scales = "free")
+p
+```
+
+## Step 9
+
+```{r}
+
+```
+
+## Step 10
+
+#### Finally, I calculate CI using the bootstrap method. I similate 1000 bootstraps with replacement. For the ease of it I create a custom bootstrap function that I then plug in to every numeric varaible in my dataframe z.
+
+```{r}
+n_boot <- 1000
+n <- nrow(z)
+
+bootstrap <- function(x, n_boot = 1000) {
+  boot <- do(n_boot) * mean(sample(x, n, replace = TRUE))
+  ci <- quantile(boot$mean, probs = c(0.025, 0.975))
+}
+
+height <- bootstrap(z$height, n_boot = n_boot)
+height
+
+```
+
+```{r}
+weight <- bootstrap(z$weight, n_boot = n_boot)
+weight
+```
+
+```{r}
+years_of_education <- bootstrap(z$years_of_education, n_boot = n_boot)
+years_of_education
+```
+
+```{r}
+zombies_killed <- bootstrap(z$zombies_killed, n_boot = n_boot)
+zombies_killed
+```
